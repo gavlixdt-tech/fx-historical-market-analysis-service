@@ -534,7 +534,15 @@ async def lifecycle_evidence_status(request: Request) -> ApiResponse[dict[str, A
             "reason": "Service 62 lifecycle evidence consumer is disabled.",
         }
     else:
-        status = consumer.status()
+        status = {
+            "enabled": True,
+            "inbox": consumer.status(),
+            "forecast_eligible": False,
+            "reason": (
+                "Persisted lifecycle evidence is a research input; it is not, "
+                "by itself, approved forecast-training evidence."
+            ),
+        }
     return ApiResponse(data=status, meta=build_meta(request.app.state.settings, rid))
 
 
