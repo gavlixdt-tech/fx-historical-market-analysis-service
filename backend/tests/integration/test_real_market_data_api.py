@@ -86,3 +86,71 @@ def test_retrieve_historical_unconfigured(client) -> None:
     response = client.post("/api/v1/historical-data/retrieve", json=body)
     assert response.status_code == 400
     assert "not configured" in response.json()["error"]["message"].lower()
+
+def test_historical_provider_inventory_matches_declared_response_contract(client) -> None:
+    from types import SimpleNamespace
+
+    class FakeUpstream:
+        is_configured = True
+
+        async def list_providers(self, *, request_id: str):
+            return SimpleNamespace(
+                errors=[],
+                data=[
+                    SimpleNamespace(
+                        provider_id="twelve-data",
+                        provider_type=SimpleNamespace(value="real"),
+                        configured=True,
+                        connection_status=SimpleNamespace(value="available"),
+                        capabilities=[
+                            SimpleNamespace(value="historical_candles"),
+                            SimpleNamespace(value="latest_quote"),
+                        ],
+                        last_connection_test_success=True,
+                    )
+                ],
+            )
+
+    client.app.state.analysis_service._upstream = FakeUpstream()
+    response = client.get("/api/v1/historical-data/providers")
+
+    assert response.status_code == 200
+    data = response.json()["data"]
+    assert data["status"] == "available"
+    assert data["providers"] == [
+        {
+            "provider_id": "twelve-data",
+            "provider_type": "real",
+            "configured": True,
+            "connection_status": "available",
+            "historical_candles_supported": True,
+            "connection_test_succeeded": True,
+        }
+    ]
+
+
+def test_enabled_lifecycle_inbox_status_uses_same_envelope_as_disabled(client) -> None:
+    class FakeLifecycleConsumer:
+        def status(self):
+            return {
+                "signature_verified_events": 12,
+                "source_attested_events": 9,
+                "pending_source_attestation_events": 3,
+                "conflicts": 1,
+                "quarantined_deliveries": 2,
+                "unique_lifecycle_aggregates": 4,
+                "highest_transition_sequence": 7,
+                "persisted_signatures_reverified_on_replay": True,
+                "replay_fails_closed_on_integrity_error": True,
+            }
+
+    client.app.state.lifecycle_evidence_consumer = FakeLifecycleConsumer()
+    response = client.get("/api/v1/forecasting/lifecycle-evidence/status")
+
+    assert response.status_code == 200
+    data = response.json()["data"]
+    assert data["enabled"] is True
+    assert data["inbox"]["signature_verified_events"] == 12
+    assert data["inbox"]["source_attested_events"] == 9
+    assert data["inbox"]["pending_source_attestation_events"] == 3
+    assert data["forecast_eligible"] is False
