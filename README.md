@@ -95,6 +95,30 @@ is a bounded heuristic score, not a probability of profit. Forecasting must
 combine these features with independently validated models, calibrated
 uncertainty, transaction costs and risk authorization.
 
+## Operator-facing acquisition and lifecycle diagnostics
+
+The Gateway-facing operational diagnostics are part of the source-acquisition
+contract:
+
+- `GET /api/v1/data-source` reports the Service 1 upstream URL/credential
+  configuration, connectivity and authentication state, and contract status.
+- `GET /api/v1/historical-data/providers` reports each provider's configured
+  state, connection status, explicit historical-candle capability and latest
+  connection-test result. The response serializer is aligned with the declared
+  `HistoricalProviderInventoryData` schema; a provider that is merely
+  configured is not reported as connection-tested.
+- `GET /api/v1/forecasting/lifecycle-evidence/status` reports the durable
+  Service 62 inbox as a stable envelope with `enabled`, `inbox`,
+  `forecast_eligible` and `reason`. Signature-verified receipts and
+  source-attested events remain separate counts. Persisted lifecycle evidence
+  is a research input, not independently approved forecast-training evidence;
+  this endpoint therefore reports `forecast_eligible=false`.
+
+The unified dashboard reads these endpoints through the Gateway. Service 1 and
+Service 2 workload credentials remain server-side; the browser sends only the
+authenticated Gateway session. No endpoint in this diagnostics set submits
+orders or authorizes execution.
+
 ## Relationship to `fx-market-data-service`
 
 This service is a **separate, independently deployable repository**. It is not
