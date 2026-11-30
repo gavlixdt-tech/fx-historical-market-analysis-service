@@ -110,9 +110,11 @@ contract:
 - `GET /api/v1/forecasting/lifecycle-evidence/status` reports the durable
   Service 62 inbox as a stable envelope with `enabled`, `inbox`,
   `forecast_eligible` and `reason`. Signature-verified receipts and
-  source-attested events remain separate counts. Persisted lifecycle evidence
-  is a research input, not independently approved forecast-training evidence;
-  this endpoint therefore reports `forecast_eligible=false`.
+  source-attested events remain separate counts. When the consumer is disabled,
+  `inbox=null` means persisted counts are unavailable; it does not mean zero.
+  Persisted lifecycle evidence is a research input, not independently approved
+  forecast-training evidence; this endpoint therefore reports
+  `forecast_eligible=false`.
 
 The unified dashboard reads these endpoints through the Gateway. Service 1 and
 Service 2 workload credentials remain server-side; the browser sends only the
