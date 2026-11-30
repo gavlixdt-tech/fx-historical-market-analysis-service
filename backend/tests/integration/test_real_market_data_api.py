@@ -154,3 +154,13 @@ def test_enabled_lifecycle_inbox_status_uses_same_envelope_as_disabled(client) -
     assert data["inbox"]["source_attested_events"] == 9
     assert data["inbox"]["pending_source_attestation_events"] == 3
     assert data["forecast_eligible"] is False
+
+def test_disabled_lifecycle_consumer_does_not_claim_empty_persisted_inbox(client) -> None:
+    response = client.get("/api/v1/forecasting/lifecycle-evidence/status")
+
+    assert response.status_code == 200
+    data = response.json()["data"]
+    assert data["enabled"] is False
+    assert data["inbox"] is None
+    assert data["forecast_eligible"] is False
+    assert "counts are unavailable" in data["reason"]
