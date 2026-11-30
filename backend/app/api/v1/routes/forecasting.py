@@ -524,14 +524,11 @@ async def lifecycle_evidence_status(request: Request) -> ApiResponse[dict[str, A
     if consumer is None:
         status = {
             "enabled": False,
-            "inbox": {
-                "signature_verified_events": 0,
-                "source_attested_events": 0,
-                "conflicts": 0,
-                "quarantined_deliveries": 0,
-            },
+            # The consumer is not open, so persisted inbox counts are unknown;
+            # never report zero merely because this process did not load it.
+            "inbox": None,
             "forecast_eligible": False,
-            "reason": "Service 62 lifecycle evidence consumer is disabled.",
+            "reason": "Service 62 lifecycle evidence consumer is disabled; persisted inbox counts are unavailable.",
         }
     else:
         status = {
