@@ -1203,8 +1203,11 @@ class ForecastingService(AnalysisService):
                     "provider_type": provider.provider_type.value,
                     "configured": provider.configured,
                     "connection_status": provider.connection_status.value,
-                    "capabilities": [capability.value for capability in provider.capabilities],
-                    "last_connection_test_success": provider.last_connection_test_success,
+                    "historical_candles_supported": any(
+                        capability.value == "historical_candles"
+                        for capability in provider.capabilities
+                    ),
+                    "connection_test_succeeded": provider.last_connection_test_success,
                 }
                 for provider in inventory.data
             ],
