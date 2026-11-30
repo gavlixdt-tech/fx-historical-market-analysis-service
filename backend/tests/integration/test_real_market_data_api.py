@@ -87,6 +87,7 @@ def test_retrieve_historical_unconfigured(client) -> None:
     assert response.status_code == 400
     assert "not configured" in response.json()["error"]["message"].lower()
 
+
 def test_historical_provider_inventory_matches_declared_response_contract(client) -> None:
     from types import SimpleNamespace
 
