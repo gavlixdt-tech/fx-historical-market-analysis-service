@@ -10,6 +10,7 @@ from datetime import UTC
 from typing import Any
 
 from backend.app.analysis.change_points import detect_change_points_combined
+from backend.app.analysis.market_structure import StructureConfig, analyze_market_structure
 from backend.app.analysis.data_quality import validate_historical_payload
 from backend.app.analysis.observations import (
     Observation,
@@ -696,6 +697,9 @@ class AnalysisService:
 
         regime_result = await self.analyze_regimes(regime_request, request_id=request_id)
         pattern_result = await self.research_patterns(pattern_request, request_id=request_id)
+        market_structure_result = analyze_market_structure(observations, StructureConfig())
+        market_structure_result["instrument"] = instrument
+        market_structure_result["timeframe"] = timeframe
         provenance = _data_provenance(source_quality)
         regime_result = regime_result.model_copy(
             update={
@@ -789,8 +793,11 @@ class AnalysisService:
             f"({regime_share:.3f} of observations); mean segment volatility was "
             f"{volatility_state} and the recent-window descriptor was {trend_state}. "
             f"The largest tested historical pattern effect was "
-            f"{pattern_id or 'not estimable'} {effect_text}. These are retrospective "
-            "descriptions, not forecasts."
+            f"{pattern_id or 'not estimable'} {effect_text}. The causal market-structure "
+            f"extractor identified {len(market_structure_result.get('events', []))} timestamped "
+            "price-structure events in the supplied history. These events describe observable "
+            "price behaviour; they do not establish why an external market moved or predict "
+            "the next move."
         )
         recommendations = [
             "Prespecify a separate chronological holdout before testing whether these historical descriptions replicate.",
@@ -827,6 +834,7 @@ class AnalysisService:
             recommendations=recommendations,
             regime_summary=regime_result.model_dump(mode="json"),
             pattern_summary=pattern_result.model_dump(mode="json"),
+            market_structure_summary=market_structure_result,
             historical_interval={"start": interval_start, "end": interval_end},
             dataset_fingerprint=dataset_fingerprint,
             data_provenance=provenance,
