@@ -253,6 +253,7 @@ class ResearchSummaryData(BaseModel):
     recommendations: list[str] = Field(default_factory=list)
     regime_summary: dict[str, Any] | None = None
     pattern_summary: dict[str, Any] | None = None
+    market_structure_summary: dict[str, Any] | None = None
     historical_interval: dict[str, str | None] = Field(default_factory=dict)
     dataset_fingerprint: str | None = None
     data_provenance: dict[str, Any] = Field(default_factory=dict)
