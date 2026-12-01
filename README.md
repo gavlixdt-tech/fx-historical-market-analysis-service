@@ -24,6 +24,23 @@ Private research system. Research / simulation mode only.
 
 ---
 
+## Unified historical research summary
+
+The authenticated `POST /api/v1/analysis/research-summary` response now
+includes `market_structure_summary` alongside the existing regime and
+statistical-pattern summaries. All three analyses operate on the same
+validated chronological observation sequence and share its dataset
+fingerprint and source-provenance context. The structure component exposes
+timestamped swing confirmations, BOS/CHoCH, liquidity-sweep observations,
+displacement, fair-value gaps, candle anatomy and order-block proxies.
+
+The structure output is descriptive evidence, not an explanation of external
+causation: OHLC alone cannot establish which news release, participant,
+liquidity provider or order-flow event caused a move. Event attribution must
+be joined separately to independently sourced, point-in-time research events.
+The existing request bound remains 5,000 observations; this unified endpoint
+does not claim that a single request covers the entire provider archive.
+
 ## Causal market-structure analysis
 
 The versioned API now exposes `POST /api/v1/analysis/market-structure`.
