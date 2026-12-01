@@ -700,6 +700,9 @@ class AnalysisService:
         market_structure_result = analyze_market_structure(observations, StructureConfig())
         market_structure_result["instrument"] = instrument
         market_structure_result["timeframe"] = timeframe
+        market_structure_result["dataset_fingerprint"] = dataset_fingerprint
+        market_structure_result["feature_set_version"] = "causal-market-structure-v1"
+        market_structure_result["data_provenance"] = _data_provenance(source_quality)
         provenance = _data_provenance(source_quality)
         regime_result = regime_result.model_copy(
             update={
