@@ -213,7 +213,11 @@ class UpstreamHistoricalCandleData(BaseModel):
     limitations: list[str] = Field(default_factory=list)
     provenance: dict[str, Any] | None = Field(
         default=None,
-        description="Purpose-separated Service 1 Ed25519 attestation over the exact historical candle dataset and source-quality metadata",
+        description="Indicator-purpose Service 1 Ed25519 attestation over the exact historical candle dataset and source-quality metadata",
+    )
+    training_provenance: dict[str, Any] | None = Field(
+        default=None,
+        description="Training-purpose Service 1 Ed25519 attestation used by ML historical archive ingestion",
     )
     canonical_record_reference: str | None = Field(
         default=None,
