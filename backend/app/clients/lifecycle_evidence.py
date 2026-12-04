@@ -2447,6 +2447,8 @@ class LifecycleEvidenceConsumer:
         return {
             "enabled": self.settings.lifecycle_event_bus_enabled,
             "topic": self.settings.lifecycle_event_bus_topic,
+            "tenant_id": self.settings.lifecycle_event_tenant_id,
+            "consumer_identity": "fx-historical-market-analysis-service",
             "consumer_group": self.consumer_group,
             "inbox": inbox_status,
             "forecast_eligible": False,
