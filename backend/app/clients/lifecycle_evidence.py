@@ -1424,6 +1424,7 @@ class PostgresLifecycleEvidenceInbox:
             public_keys_json=self.public_keys_json,
             source_public_keys_json=self.source_public_keys_json,
             clock_skew_seconds=self.clock_skew_seconds,
+            expected_tenant_id=self.expected_tenant_id,
         )
         if (
             verified["event_id"] != row["event_id"]
@@ -2446,7 +2447,7 @@ class LifecycleEvidenceConsumer:
         return {
             "enabled": self.settings.lifecycle_event_bus_enabled,
             "topic": self.settings.lifecycle_event_bus_topic,
-            "consumer_group": self.settings.lifecycle_event_consumer_group,
+            "consumer_group": self.consumer_group,
             "inbox": inbox_status,
             "forecast_eligible": False,
             "source_attested_events_available": source_attested,
