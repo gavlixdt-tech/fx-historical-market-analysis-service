@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import base64
 import hashlib
 import json
@@ -1247,3 +1248,79 @@ def test_lifecycle_consumer_issues_tenant_bound_token_and_consumer_group(tmp_pat
     assert consumer.consumer_group == (
         "tenant/gfx-test/fx-historical-market-analysis-service/lifecycle-evidence"
     )
+
+
+
+class _LifecycleFakeResponse:
+    def __init__(self, body):
+        self.body = body
+
+    def raise_for_status(self):
+        return None
+
+    def json(self):
+        return self.body
+
+
+class _LifecycleFakeEventBusClient:
+    def __init__(self, message, before_ack):
+        self.message = message
+        self.before_ack = before_ack
+        self.calls = []
+
+    async def post(self, path, *, headers, json):
+        self.calls.append((path, headers, json))
+        if path == "/api/v1/consume":
+            return _LifecycleFakeResponse({"messages": [self.message]})
+        if path == "/api/v1/ack":
+            self.before_ack()
+            return _LifecycleFakeResponse({"acknowledged": True})
+        if path == "/api/v1/nack":
+            return _LifecycleFakeResponse({"negatively_acknowledged": True})
+        raise AssertionError(path)
+
+
+def test_lifecycle_consumer_persists_to_tenant_inbox_before_event_bus_ack(tmp_path):
+    from types import SimpleNamespace
+
+    private_key = Ed25519PrivateKey.generate()
+    envelope, trust, source_trust = signed_envelope(private_key)
+    settings = SimpleNamespace(
+        database_url="",
+        lifecycle_event_inbox_db_path=str(tmp_path / "lifecycle-inbox.sqlite3"),
+        lifecycle_event_public_keys_json=trust,
+        upstream_historical_attestation_public_keys_json=source_trust,
+        lifecycle_event_clock_skew_seconds=60,
+        lifecycle_event_bus_topic="gfx.liquidity.lifecycle.v1",
+        lifecycle_event_tenant_id="gfx-test",
+        lifecycle_event_bus_consumer_secret="service2-eventbus-consumer-secret-32-bytes",
+        lifecycle_event_bus_enabled=True,
+        lifecycle_event_bus_url="https://event-bus.example",
+        lifecycle_event_consumer_group="legacy-group",
+        lifecycle_event_poll_interval_seconds=1.0,
+        lifecycle_event_batch_size=10,
+    )
+    consumer = LifecycleEvidenceConsumer(settings)
+    client = _LifecycleFakeEventBusClient(
+        {"delivery": {"delivery_id": "delivery-lifecycle-1"}, "envelope": envelope},
+        before_ack=lambda: None,
+    )
+    client.before_ack = lambda: (
+        None if consumer.inbox.status()["signature_verified_events"] == 1
+        else (_ for _ in ()).throw(AssertionError("Event Bus ack preceded durable inbox persistence"))
+    )
+    consumer._client = client
+
+    processed = asyncio.run(consumer.consume_once())
+
+    assert processed == 1
+    assert consumer.inbox.status()["signature_verified_events"] == 1
+    assert [call[0] for call in client.calls] == ["/api/v1/consume", "/api/v1/ack"]
+    assert client.calls[0][2]["consumer_group"] == (
+        "tenant/gfx-test/fx-historical-market-analysis-service/lifecycle-evidence"
+    )
+    token_body = client.calls[0][1]["X-Auth-Token"].split(".")[0]
+    token_payload = json.loads(
+        base64.urlsafe_b64decode(token_body + "=" * (-len(token_body) % 4))
+    )
+    assert token_payload["tenant_id"] == "gfx-test"
