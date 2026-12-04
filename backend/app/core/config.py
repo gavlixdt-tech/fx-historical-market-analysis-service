@@ -10,6 +10,7 @@ refuses to start rather than serving traffic with unsafe defaults.
 from __future__ import annotations
 
 import json
+import re
 from datetime import datetime
 from functools import lru_cache
 from urllib.parse import urlsplit, urlunsplit
@@ -493,8 +494,7 @@ class Settings(BaseSettings):
             )
         if self.lifecycle_event_bus_enabled:
             if self.lifecycle_event_tenant_id is not None and (
-                self.lifecycle_event_tenant_id != self.lifecycle_event_tenant_id.strip()
-                or any(character.isspace() for character in self.lifecycle_event_tenant_id)
+                not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._:-]{0,127}", self.lifecycle_event_tenant_id)
                 or self.lifecycle_event_tenant_id == "__legacy_unassigned__"
             ):
                 raise ValueError("LIFECYCLE_EVENT_TENANT_ID is invalid")
