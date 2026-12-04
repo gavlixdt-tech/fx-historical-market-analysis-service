@@ -340,5 +340,5 @@ def test_lifecycle_event_public_key_bundle_requires_raw_ed25519_keys() -> None:
 
 
 def test_lifecycle_event_tenant_id_rejects_consumer_group_path_injection() -> None:
-    with pytest.raises(PydanticValidationError, match="lifecycle_event_tenant_id"):
+    with pytest.raises(PydanticValidationError, match="LIFECYCLE_EVENT_TENANT_ID is invalid"):
         Settings(lifecycle_event_tenant_id="tenant/a")
