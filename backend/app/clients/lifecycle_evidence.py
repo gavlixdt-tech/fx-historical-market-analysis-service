@@ -29,8 +29,10 @@ from backend.app.core.config import Settings
 logger = logging.getLogger(__name__)
 EXPECTED_PRODUCER = "fx-liquidity-analysis-service"
 EXPECTED_EVENT_TYPE = "com.gavlix.market.liquidity.lifecycle.v1"
-EXPECTED_SCHEMA = "liquidity-lifecycle-evidence/v1"
-EXPECTED_SCHEMA_ID = (
+EXPECTED_CONTRACT_VERSION = "liquidity-lifecycle-evidence/v1"
+EXPECTED_SCHEMA_ID = "gfx.liquidity.lifecycle-evidence"
+EXPECTED_SCHEMA_VERSION = "1.0.0"
+EXPECTED_SCHEMA_URI = (
     "https://contracts.gavlix.com/schemas/liquidity-lifecycle-evidence/v1/event.schema.json"
 )
 
@@ -233,17 +235,17 @@ def verify_lifecycle_event(
     """Verify the producer signature, identity, contract and monotonic timestamps."""
     if envelope.get("type") != EXPECTED_EVENT_TYPE:
         raise LifecycleEvidenceError("event_type_mismatch")
-    if envelope.get("schema_version") != EXPECTED_SCHEMA:
+    if envelope.get("schema_version") != EXPECTED_SCHEMA_VERSION:
         raise LifecycleEvidenceError("schema_version_mismatch")
     if (
         envelope.get("schema_id") != EXPECTED_SCHEMA_ID
-        or envelope.get("dataschema") != EXPECTED_SCHEMA_ID
+        or envelope.get("dataschema") != EXPECTED_SCHEMA_URI
     ):
         raise LifecycleEvidenceError("schema_id_mismatch")
     data = envelope.get("data")
     if not isinstance(data, dict):
         raise LifecycleEvidenceError("event_data_invalid")
-    if data.get("contract_version") != EXPECTED_SCHEMA:
+    if data.get("contract_version") != EXPECTED_CONTRACT_VERSION:
         raise LifecycleEvidenceError("contract_version_mismatch")
     producer = data.get("producer")
     if (
