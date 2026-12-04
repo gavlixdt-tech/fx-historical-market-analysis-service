@@ -660,7 +660,11 @@ acceptance checks are complete.
 ## Service 9 → Service 62 → Service 2 lifecycle evidence consumer
 
 Service 2 includes an optional authenticated Service 62 consumer with an
-independent Ed25519 signature verifier and durable inbox. When `DATABASE_URL`
+independent Ed25519 signature verifier and durable inbox. In production, the
+consumer HMAC token is tenant-bound and its group is derived as
+`tenant/{LIFECYCLE_EVENT_TENANT_ID}/fx-historical-market-analysis-service/lifecycle-evidence`;
+the same tenant must be granted to the Service 2 consumer identity in Service 62
+and must match the tenant attached by Service 9 to its CloudEvent. When `DATABASE_URL`
 is set, the consumer selects the PostgreSQL inbox; SQLite remains a local and
 backward-compatible fallback. It verifies
 the event type, schema version, Service 9 producer identity, key ID, RFC 8785
@@ -691,7 +695,8 @@ For `/api/v1/historical-replay/run-from-market-data`, the request's `source_data
 | `LIFECYCLE_EVENT_BUS_ENABLED` | Enables the background consumer; keep false until Service 62 topic/grants and the trust bundle are configured. | Release gate | No |
 | `LIFECYCLE_EVENT_BUS_URL` | Fixed Service 62 backend origin, preferably same-project Railway private DNS with explicit port. | Railway → GFX project → `fx-event-bus-service` → Networking | No |
 | `LIFECYCLE_EVENT_BUS_TOPIC` | Exact topic, default `gfx.liquidity.lifecycle.v1`. | Ratified GFX contract and Service 62 topic configuration | No |
-| `LIFECYCLE_EVENT_CONSUMER_GROUP` | Stable Service 2 consumer group; default `gfx-service2-lifecycle-evidence`. | Service deployment identity | No |
+| `LIFECYCLE_EVENT_TENANT_ID` | Exact owner/tenant ID shared with Service 9's `LIFECYCLE_EVENT_TENANT_ID`; required in production and granted to the Service 2 consumer subject by Service 62. | GFX tenant registry / Service 9 producer configuration | No |
+| `LIFECYCLE_EVENT_CONSUMER_GROUP` | Non-production fallback group only. Production derives `tenant/{tenant_id}/fx-historical-market-analysis-service/lifecycle-evidence` and ignores this legacy value. | Service deployment identity | No |
 | `LIFECYCLE_EVENT_BUS_CONSUMER_SECRET` | Dedicated Service 2 consumer HMAC secret; must match Service 62 `HMAC_CONSUMER_SECRETS_JSON`. Generate with `openssl rand -hex 32`. | Generate in a trusted terminal; configure only in Service 2 and Service 62 backend Variables | **Secret** |
 | `LIFECYCLE_EVENT_PUBLIC_KEYS_JSON` | JSON map of Service 9 signing key IDs to base64 raw Ed25519 public keys. | Obtain from the approved Service 9 signing-key registry; never copy a private key | Public trust material |\n| `UPSTREAM_HISTORICAL_ATTESTATION_PUBLIC_KEYS_JSON` | Service 1 historical dataset signer trust bundle. The consumer verifies the embedded Service 1 dataset attestation independently using this existing trust bundle. | Obtain from Service 1 approved key export and configure in the same backend Variables used by historical attestation verification | Public trust material |
 | `DATABASE_URL` | PostgreSQL connection URL for the multi-replica inbox, conflict ledger, quarantine and point-in-time evidence store. | Railway → PostgreSQL service → Variables; reference its private `DATABASE_URL` in Service 2 backend Variables | **Secret-bearing URL** |
