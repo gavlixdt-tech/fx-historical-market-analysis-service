@@ -21,6 +21,7 @@ from psycopg import sql
 
 from backend.app.clients.lifecycle_evidence import (
     LifecycleEvidenceError,
+    LifecycleEvidenceConsumer,
     LifecycleEvidenceInbox,
     PostgresLifecycleEvidenceInbox,
     verify_lifecycle_event,
@@ -219,6 +220,7 @@ def signed_envelope(
         "dataschema": "https://contracts.gavlix.com/schemas/liquidity-lifecycle-evidence/v1/event.schema.json",
         "data": data,
         "producer_id": "fx-liquidity-analysis-service",
+        "tenant_id": "gfx-test",
         "correlation_id": aggregate_id,
         "causation_id": "sweep-1",
         "schema_id": "gfx.liquidity.lifecycle-evidence",
@@ -1189,3 +1191,59 @@ def test_sqlite_inbox_cutover_preserves_evidence_conflicts_and_quarantine(tmp_pa
             connection.execute(
                 sql.SQL("DROP SCHEMA {} CASCADE").format(sql.Identifier(schema_name))
             )
+
+
+
+def test_registered_event_bus_schema_identity_and_tenant_binding():
+    private_key = Ed25519PrivateKey.generate()
+    envelope, trust, source_trust = signed_envelope(private_key)
+
+    verified = verify_lifecycle_event(
+        envelope,
+        public_keys_json=trust,
+        source_public_keys_json=source_trust,
+        expected_tenant_id="gfx-test",
+    )
+    assert verified["tenant_id"] == "gfx-test"
+
+    with pytest.raises(LifecycleEvidenceError, match="tenant_identity_mismatch"):
+        verify_lifecycle_event(
+            envelope,
+            public_keys_json=trust,
+            source_public_keys_json=source_trust,
+            expected_tenant_id="another-tenant",
+        )
+
+
+def test_lifecycle_consumer_issues_tenant_bound_token_and_consumer_group(tmp_path):
+    import base64
+    import hmac
+    from types import SimpleNamespace
+
+    secret = "service2-consumer-secret-with-more-than-32-bytes"
+    settings = SimpleNamespace(
+        database_url="",
+        lifecycle_event_inbox_db_path=str(tmp_path / "inbox.sqlite3"),
+        lifecycle_event_public_keys_json="{}",
+        upstream_historical_attestation_public_keys_json="{}",
+        lifecycle_event_clock_skew_seconds=60,
+        lifecycle_event_bus_topic="gfx.liquidity.lifecycle.v1",
+        lifecycle_event_tenant_id="gfx-test",
+        lifecycle_event_bus_consumer_secret=secret,
+        lifecycle_event_bus_enabled=True,
+        lifecycle_event_bus_url="https://event-bus.example",
+        lifecycle_event_consumer_group="legacy-group",
+        lifecycle_event_poll_interval_seconds=2.0,
+        lifecycle_event_batch_size=25,
+    )
+    consumer = LifecycleEvidenceConsumer(settings)
+    body, signature = consumer._token().split(".")
+    decode = lambda value: base64.urlsafe_b64decode(value + "=" * (-len(value) % 4))
+    payload = json.loads(decode(body))
+    expected = hmac.new(secret.encode(), decode(body), hashlib.sha256).digest()
+    assert hmac.compare_digest(decode(signature), expected)
+    assert payload["sub"] == "fx-historical-market-analysis-service"
+    assert payload["tenant_id"] == "gfx-test"
+    assert consumer.consumer_group == (
+        "tenant/gfx-test/fx-historical-market-analysis-service/lifecycle-evidence"
+    )
