@@ -231,6 +231,7 @@ def verify_lifecycle_event(
     public_keys_json: str,
     clock_skew_seconds: int = 60,
     source_public_keys_json: str = "{}",
+    expected_tenant_id: str | None = None,
 ) -> dict[str, Any]:
     """Verify the producer signature, identity, contract and monotonic timestamps."""
     if envelope.get("type") != EXPECTED_EVENT_TYPE:
@@ -258,6 +259,8 @@ def verify_lifecycle_event(
         raise LifecycleEvidenceError("producer_identity_mismatch")
     if envelope.get("producer_id") != EXPECTED_PRODUCER:
         raise LifecycleEvidenceError("envelope_producer_mismatch")
+    if expected_tenant_id is not None and envelope.get("tenant_id") != expected_tenant_id:
+        raise LifecycleEvidenceError("tenant_identity_mismatch")
     if envelope.get("id") != data.get("event_id"):
         raise LifecycleEvidenceError("event_id_mismatch")
 
@@ -523,6 +526,7 @@ def verify_lifecycle_event(
         raise LifecycleEvidenceError("cloudevent_metadata_mismatch")
     return {
         "event_id": data["event_id"],
+        "tenant_id": envelope.get("tenant_id"),
         "lifecycle_id": lifecycle["lifecycle_id"],
         "transition_sequence": final_transition["sequence"],
         "transition_sha256": final_transition["transition_sha256"],
@@ -550,12 +554,14 @@ class LifecycleEvidenceInbox:
         source_public_keys_json: str = "{}",
         clock_skew_seconds: int = 60,
         expected_topic: str | None = None,
+        expected_tenant_id: str | None = None,
     ) -> None:
         self.path = path
         self.public_keys_json = public_keys_json
         self.source_public_keys_json = source_public_keys_json
         self.clock_skew_seconds = clock_skew_seconds
         self.expected_topic = expected_topic
+        self.expected_tenant_id = expected_tenant_id
         if path != ":memory:":
             Path(path).parent.mkdir(parents=True, exist_ok=True)
         self._initialize()
@@ -581,6 +587,7 @@ class LifecycleEvidenceInbox:
             public_keys_json=self.public_keys_json,
             source_public_keys_json=self.source_public_keys_json,
             clock_skew_seconds=self.clock_skew_seconds,
+            expected_tenant_id=self.expected_tenant_id,
         )
         if (
             verified["event_id"] != row["event_id"]
@@ -1383,6 +1390,7 @@ class PostgresLifecycleEvidenceInbox:
         source_public_keys_json: str = "{}",
         clock_skew_seconds: int = 60,
         expected_topic: str | None = None,
+        expected_tenant_id: str | None = None,
     ) -> None:
         try:
             connection_options = conninfo_to_dict(dsn) if dsn else {}
@@ -1397,6 +1405,7 @@ class PostgresLifecycleEvidenceInbox:
         self.source_public_keys_json = source_public_keys_json
         self.clock_skew_seconds = clock_skew_seconds
         self.expected_topic = expected_topic
+        self.expected_tenant_id = expected_tenant_id
         self._initialize()
 
     def _connect(self) -> psycopg.Connection[dict[str, Any]]:
@@ -2258,12 +2267,20 @@ class LifecycleEvidenceConsumer:
             source_public_keys_json=settings.upstream_historical_attestation_public_keys_json,
             clock_skew_seconds=settings.lifecycle_event_clock_skew_seconds,
             expected_topic=settings.lifecycle_event_bus_topic,
+            expected_tenant_id=settings.lifecycle_event_tenant_id,
         )
         if isinstance(self.inbox, PostgresLifecycleEvidenceInbox):
             self.inbox.assert_sqlite_cutover_complete(settings.lifecycle_event_inbox_db_path)
         self._client: httpx.AsyncClient | None = None
         self._task: asyncio.Task[None] | None = None
         self._stop = asyncio.Event()
+
+    @property
+    def consumer_group(self) -> str:
+        tenant_id = self.settings.lifecycle_event_tenant_id
+        if tenant_id:
+            return f"tenant/{tenant_id}/fx-historical-market-analysis-service/lifecycle-evidence"
+        return self.settings.lifecycle_event_consumer_group
 
     def _token(self) -> str:
         now = int(time.time())
@@ -2275,6 +2292,10 @@ class LifecycleEvidenceConsumer:
                 "iat": now,
                 "exp": now + 300,
                 "jti": str(uuid.uuid4()),
+                **(
+                    {"tenant_id": self.settings.lifecycle_event_tenant_id}
+                    if self.settings.lifecycle_event_tenant_id else {}
+                ),
             },
             separators=(",", ":"),
         ).encode()
@@ -2290,6 +2311,8 @@ class LifecycleEvidenceConsumer:
             base_url=base_url,
             timeout=httpx.Timeout(8.0, connect=3.0),
             limits=httpx.Limits(max_connections=4, max_keepalive_connections=2),
+            follow_redirects=False,
+            trust_env=False,
         )
         self._stop.clear()
         self._task = asyncio.create_task(self._run(), name="service2-lifecycle-evidence-consumer")
@@ -2325,7 +2348,7 @@ class LifecycleEvidenceConsumer:
             headers={"X-Auth-Token": self._token()},
             json={
                 "topic": self.settings.lifecycle_event_bus_topic,
-                "consumer_group": self.settings.lifecycle_event_consumer_group,
+                "consumer_group": self.consumer_group,
                 "max_messages": self.settings.lifecycle_event_batch_size,
             },
         )
@@ -2357,6 +2380,7 @@ class LifecycleEvidenceConsumer:
                     public_keys_json=self.settings.lifecycle_event_public_keys_json,
                     clock_skew_seconds=self.settings.lifecycle_event_clock_skew_seconds,
                     source_public_keys_json=self.settings.upstream_historical_attestation_public_keys_json,
+                    expected_tenant_id=self.settings.lifecycle_event_tenant_id,
                 )
                 self.inbox.persist_verified(
                     self.settings.lifecycle_event_bus_topic, envelope, verified
@@ -2383,11 +2407,15 @@ class LifecycleEvidenceConsumer:
             headers={"X-Auth-Token": self._token()},
             json={
                 "topic": self.settings.lifecycle_event_bus_topic,
-                "consumer_group": self.settings.lifecycle_event_consumer_group,
+                "consumer_group": self.consumer_group,
                 "delivery_id": delivery_id,
             },
         )
         response.raise_for_status()
+        body = response.json()
+        expected = "negatively_acknowledged" if negative else "acknowledged"
+        if not isinstance(body, dict) or body.get(expected) is not True:
+            raise RuntimeError(f"Event Bus did not confirm {expected} for lifecycle delivery")
 
     def point_in_time_contexts(
         self,
