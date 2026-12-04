@@ -138,6 +138,12 @@ class Settings(BaseSettings):
     lifecycle_event_bus_consumer_secret: str | None = Field(
         default=None, repr=False, description="Dedicated Service 62 consumer HMAC secret"
     )
+    lifecycle_event_tenant_id: str | None = Field(
+        default=None,
+        min_length=1,
+        max_length=128,
+        description="Owner/tenant identity granted to Service 2 by Service 62",
+    )
     lifecycle_event_public_keys_json: str = Field(
         default="{}",
         repr=False,
@@ -486,6 +492,14 @@ class Settings(BaseSettings):
                 "ENABLE_LIVE_TRADING must be false - this service is research/simulation only"
             )
         if self.lifecycle_event_bus_enabled:
+            if self.lifecycle_event_tenant_id is not None and (
+                self.lifecycle_event_tenant_id != self.lifecycle_event_tenant_id.strip()
+                or any(character.isspace() for character in self.lifecycle_event_tenant_id)
+                or self.lifecycle_event_tenant_id == "__legacy_unassigned__"
+            ):
+                raise ValueError("LIFECYCLE_EVENT_TENANT_ID is invalid")
+            if self.is_production and not self.lifecycle_event_tenant_id:
+                raise ValueError("production lifecycle consumer requires LIFECYCLE_EVENT_TENANT_ID")
             if not self.lifecycle_event_bus_url or not self.lifecycle_event_bus_consumer_secret:
                 raise ValueError(
                     "lifecycle event consumer requires LIFECYCLE_EVENT_BUS_URL and LIFECYCLE_EVENT_BUS_CONSUMER_SECRET"
