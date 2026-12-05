@@ -151,6 +151,7 @@ class MarketDataClient:
             transport=self._transport,
             headers={"Accept": "application/json"},
             follow_redirects=False,
+            trust_env=False,
         )
         return self._client
 
