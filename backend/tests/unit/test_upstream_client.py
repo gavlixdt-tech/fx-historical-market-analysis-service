@@ -76,6 +76,26 @@ def test_unconfigured_client_reports_unconfigured() -> None:
     assert client.has_credential is False
 
 
+async def test_service1_client_disables_ambient_proxy_environment(monkeypatch) -> None:
+    captured: dict[str, object] = {}
+
+    class FakeAsyncClient:
+        def __init__(self, **kwargs: object) -> None:
+            captured.update(kwargs)
+
+        async def aclose(self) -> None:
+            return None
+
+    monkeypatch.setattr("backend.app.clients.market_data.httpx.AsyncClient", FakeAsyncClient)
+    client = MarketDataClient(base_url="https://market-data.example.test")
+
+    await client._get_client()
+
+    assert captured["follow_redirects"] is False
+    assert captured["trust_env"] is False
+    await client.aclose()
+
+
 async def test_connectivity_check_requires_authenticated_real_history_provider() -> None:
     def handler(request: httpx.Request) -> httpx.Response:
         if request.url.path == "/api/v1/status":
