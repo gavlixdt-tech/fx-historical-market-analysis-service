@@ -3,7 +3,7 @@ on:
   workflow_run:
     workflows: ["Container image validation"]
     types: [completed]
-    branches: [main]
+    branches: [master]
 permissions:
   contents: read
 concurrency:
@@ -14,7 +14,7 @@ jobs:
     if: >-
       ${{ github.event.workflow_run.conclusion == 'success' &&
           github.event.workflow_run.event == 'workflow_run' &&
-          github.event.workflow_run.head_branch == 'main' &&
+          github.event.workflow_run.head_branch == 'master' &&
           github.event.workflow_run.head_repository.full_name == github.repository }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -22,34 +22,27 @@ jobs:
       contents: read
       packages: write
     steps:
-      - name: Verify tested commit is still current main
-        id: main_guard
-        uses: actions/github-script@v7
-        with:
-          script: |
-            const testedSha = context.payload.workflow_run.head_sha;
-            const { data: branch } = await github.rest.repos.getBranch({ owner: context.repo.owner, repo: context.repo.repo, branch: "main" });
-            const current = branch.commit.sha === testedSha;
-            core.setOutput("is_current", String(current));
-            core.info(`tested=${testedSha} current_main=${branch.commit.sha} publish_latest=${current}`);
-      - uses: actions/checkout@v4
+      - name: Checkout the exact CI-tested commit
+        uses: actions/checkout@v4
         with:
           ref: ${{ github.event.workflow_run.head_sha }}
           persist-credentials: false
       - uses: docker/setup-buildx-action@v3
-      - uses: docker/login-action@v3
+      - name: Authenticate to GHCR
+        uses: docker/login-action@v3
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - id: metadata
+      - name: Generate immutable tested-commit tag
+        id: metadata
         uses: docker/metadata-action@v5
         with:
           images: ghcr.io/${{ github.repository }}
           tags: |
             type=raw,value=sha-${{ github.event.workflow_run.head_sha }}
-            ${{ steps.main_guard.outputs.is_current == 'true' && 'type=raw,value=latest' || '' }}
-      - uses: docker/build-push-action@v6
+      - name: Build and publish immutable backend image
+        uses: docker/build-push-action@v6
         with:
           context: .
           file: backend/Dockerfile
@@ -61,3 +54,21 @@ jobs:
           sbom: true
           cache-from: type=gha
           cache-to: type=gha,mode=max
+      - name: Verify tested commit is still current branch after build
+        id: main_guard
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const testedSha = context.payload.workflow_run.head_sha;
+            const { data: branch } = await github.rest.repos.getBranch({ owner: context.repo.owner, repo: context.repo.repo, branch: "master" });
+            const current = branch.commit.sha === testedSha;
+            core.setOutput("is_current", String(current));
+            core.info(`tested=${testedSha} current_head=${branch.commit.sha} promote_latest=${current}`);
+      - name: Promote the validated image to latest
+        if: steps.main_guard.outputs.is_current == 'true'
+        env:
+          IMAGE: ghcr.io/${{ github.repository }}
+          TESTED_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          set -euo pipefail
+          docker buildx imagetools create --tag "$IMAGE:latest" "$IMAGE:sha-$TESTED_SHA"
