@@ -47,7 +47,7 @@ jobs:
         with:
           images: ghcr.io/${{ github.repository }}
           tags: |
-            type=sha,format=long,prefix=sha-
+            type=raw,value=sha-${{ github.event.workflow_run.head_sha }}
             ${{ steps.main_guard.outputs.is_current == 'true' && 'type=raw,value=latest' || '' }}
       - uses: docker/build-push-action@v6
         with:
