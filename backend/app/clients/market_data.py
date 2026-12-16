@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import math
 import time
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -85,17 +86,33 @@ class MarketDataClient:
         max_concurrent_requests: int = 4,
         max_response_bytes: int = 16_777_216,
     ) -> None:
-        if max_concurrent_requests < 1:
-            raise ValueError("max_concurrent_requests must be positive")
-        if max_response_bytes < 1024:
-            raise ValueError("max_response_bytes must be at least 1024")
+        for name, value, minimum in (
+            ("timeout_seconds", timeout_seconds, 0.0),
+            ("retry_max_duration_seconds", retry_max_duration_seconds, 0.0),
+            ("connect_timeout_seconds", connect_timeout_seconds, 0.0),
+            ("read_timeout_seconds", read_timeout_seconds, 0.0),
+        ):
+            if value is not None and (
+                isinstance(value, bool)
+                or not isinstance(value, (int, float))
+                or not math.isfinite(value)
+                or value <= minimum
+            ):
+                raise ValueError(f"{name} must be a finite positive number")
+        for name, value, minimum in (
+            ("max_retries", max_retries, 0),
+            ("max_concurrent_requests", max_concurrent_requests, 1),
+            ("max_response_bytes", max_response_bytes, 1024),
+        ):
+            if type(value) is not int or value < minimum:
+                raise ValueError(f"{name} must be an integer >= {minimum}")
         self._base_url = base_url.rstrip("/") if base_url else None
         self._api_key = api_key
-        self._timeout_seconds = timeout_seconds
-        self._connect_timeout = (
+        self._timeout_seconds = float(timeout_seconds)
+        self._connect_timeout = float(
             connect_timeout_seconds if connect_timeout_seconds is not None else timeout_seconds
         )
-        self._read_timeout = (
+        self._read_timeout = float(
             read_timeout_seconds if read_timeout_seconds is not None else timeout_seconds
         )
         self._timeout = httpx.Timeout(
@@ -104,8 +121,8 @@ class MarketDataClient:
             write=self._read_timeout,
             pool=self._connect_timeout,
         )
-        self._max_retries = max(0, int(max_retries))
-        self._retry_max_duration_seconds = max(1.0, float(retry_max_duration_seconds))
+        self._max_retries = max_retries
+        self._retry_max_duration_seconds = float(retry_max_duration_seconds)
         self._request_semaphore = asyncio.Semaphore(max_concurrent_requests)
         self._max_response_bytes = max_response_bytes
         self._transport = transport
