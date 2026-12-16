@@ -383,3 +383,24 @@ async def test_provider_connection_test_forwards_auth_and_validates_identity() -
     client = _client(httpx.MockTransport(handler))
 
     assert await client.test_provider_connection("real-provider", request_id="req-42")
+
+
+@pytest.mark.parametrize(
+    ("kwargs", "field"),
+    [
+        ({"max_retries": True}, "max_retries"),
+        ({"max_retries": 1.5}, "max_retries"),
+        ({"max_concurrent_requests": False}, "max_concurrent_requests"),
+        ({"max_response_bytes": 1024.0}, "max_response_bytes"),
+        ({"timeout_seconds": float("nan")}, "timeout_seconds"),
+        ({"timeout_seconds": True}, "timeout_seconds"),
+        ({"connect_timeout_seconds": 0}, "connect_timeout_seconds"),
+        ({"read_timeout_seconds": float("inf")}, "read_timeout_seconds"),
+        ({"retry_max_duration_seconds": -1}, "retry_max_duration_seconds"),
+    ],
+)
+def test_market_data_client_rejects_invalid_resource_bounds(
+    kwargs: dict[str, object], field: str
+) -> None:
+    with pytest.raises(ValueError, match=field):
+        MarketDataClient(base_url="https://upstream.test.invalid", **kwargs)
