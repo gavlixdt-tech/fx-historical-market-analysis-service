@@ -21,8 +21,8 @@ from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 from psycopg import sql
 
 from backend.app.clients.lifecycle_evidence import (
-    LifecycleEvidenceError,
     LifecycleEvidenceConsumer,
+    LifecycleEvidenceError,
     LifecycleEvidenceInbox,
     PostgresLifecycleEvidenceInbox,
     verify_lifecycle_event,
@@ -1239,7 +1239,9 @@ def test_lifecycle_consumer_issues_tenant_bound_token_and_consumer_group(tmp_pat
     )
     consumer = LifecycleEvidenceConsumer(settings)
     body, signature = consumer._token().split(".")
-    decode = lambda value: base64.urlsafe_b64decode(value + "=" * (-len(value) % 4))
+    def decode(value: str) -> bytes:
+        return base64.urlsafe_b64decode(value + "=" * (-len(value) % 4))
+
     payload = json.loads(decode(body))
     expected = hmac.new(secret.encode(), decode(body), hashlib.sha256).digest()
     assert hmac.compare_digest(decode(signature), expected)
