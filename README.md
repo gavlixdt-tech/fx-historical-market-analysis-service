@@ -909,17 +909,26 @@ point-in-time replay acceptance tests pass.
 
 The canonical delivery pipeline is separated into `ci.yaml`,
 `ghcr.yaml` and `railway.yaml`. CI is the mandatory test/validation gate.
-After a successful CI run on the default branch, GHCR builds the backend
-image using build context `repository root` and Dockerfile `backend/Dockerfile`,
-publishes immutable `sha-<commit>` and `latest` tags, and attaches
-BuildKit provenance and an SBOM. The Railway workflow triggers the
-preconfigured deploy hook only after successful GHCR publication.
+After a successful CI run on the default branch, the container-validation
+workflow builds both production images from the exact CI-tested commit:
+the backend uses build context `repository root` and Dockerfile
+`backend/Dockerfile`; the frontend uses the same context and
+`frontend/Dockerfile`. The GHCR workflow publishes immutable
+`sha-<commit>` tags with BuildKit provenance and SBOMs, then promotes
+`latest` only if that tested commit is still the current `master` head.
 
-Set GitHub Actions secret `RAILWAY_DEPLOY_HOOK_URL` to this Railway
-service's deploy hook. Configure Railway to pull
-`ghcr.io/gavlixdt-tech/fx-historical-market-analysis-service:latest` or a pinned SHA tag, configure private
-GHCR access if required, and set the port and health check to the code-defined
-container values. The workflow does not create the Railway service or change
+- Backend image: `ghcr.io/gavlixdt-tech/fx-historical-market-analysis-service:latest`
+- Frontend image: `ghcr.io/gavlixdt-tech/fx-historical-market-analysis-service-frontend:latest`
+
+The backend and frontend are separate deployable processes. Configure the
+backend Railway service to pull the backend image and the frontend web service
+to pull the frontend image, or deploy the frontend through the approved Vercel
+project using the frontend's documented build-time variables. Do not assume
+that publishing the backend image also publishes the frontend image.
+
+Set GitHub Actions secret `RAILWAY_DEPLOY_HOOK_URL` to the backend Railway
+service's deploy hook. Configure private GHCR access where required, and set
+the port and health check to the code-defined container values. The workflow does not create the Railway service or change
 its image source. For browser-facing applications, Vercel is the deployment
 target; browsers call only the public API Gateway versioned routes and never
 direct service Railway origins.
