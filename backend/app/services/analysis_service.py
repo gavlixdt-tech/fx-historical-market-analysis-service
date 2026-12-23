@@ -10,8 +10,8 @@ from datetime import UTC
 from typing import Any
 
 from backend.app.analysis.change_points import detect_change_points_combined
-from backend.app.analysis.market_structure import StructureConfig, analyze_market_structure
 from backend.app.analysis.data_quality import validate_historical_payload
+from backend.app.analysis.market_structure import StructureConfig, analyze_market_structure
 from backend.app.analysis.observations import (
     Observation,
     ensure_sorted,
