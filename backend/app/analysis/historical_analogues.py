@@ -382,7 +382,5 @@ def retrieve_historical_analogues(
         "feature_set_version": FEATURE_SET_VERSION,
         "volume_context": volume_context,
         "analogues": analogues if len(analogues) >= minimum_analogue_count else [],
-        "outcome_comparison": (
-            comparison if len(analogues) >= minimum_analogue_count else []
-        ),
+        "outcome_comparison": (comparison if len(analogues) >= minimum_analogue_count else []),
     }
