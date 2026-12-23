@@ -1,28 +1,112 @@
-name: Publish backend and frontend images to GHCR
+name: Publish validated container images to GHCR
+
 on:
   workflow_run:
     workflows: ["Container image validation"]
     types: [completed]
-    branches: [master]
+    branches: [main, master]
+
 permissions:
   contents: read
+
 concurrency:
-  group: ghcr-publish-${{ github.repository }}
+  group: ghcr-publish-${{ github.repository }}-${{ github.event.workflow_run.head_sha }}
   cancel-in-progress: false
+
 jobs:
-  publish:
-    if: >-
-      ${{ github.event.workflow_run.conclusion == 'success' &&
-          github.event.workflow_run.event == 'workflow_run' &&
-          github.event.workflow_run.head_branch == 'master' &&
-          github.event.workflow_run.head_repository.full_name == github.repository }}
+  gate:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 5
+    outputs:
+      eligible: ${{ steps.gate.outputs.eligible }}
+    steps:
+      - name: Require successful validation for this repository's default branch
+        id: gate
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const run = context.payload.workflow_run;
+            const { data: repo } = await github.rest.repos.get({
+              owner: context.repo.owner,
+              repo: context.repo.repo
+            });
+            if (run.conclusion !== "success" ||
+                run.event !== "workflow_run" ||
+                run.head_branch !== repo.default_branch ||
+                run.head_repository?.full_name !== repo.full_name) {
+              core.setFailed("GHCR publication requires successful image validation of this repository's default-branch commit.");
+              return;
+            }
+            core.setOutput("eligible", "true");
+            core.info(`Publishing images built from ${run.head_sha}.`);
+
+  discover:
+    needs: gate
+    if: needs.gate.outputs.eligible == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      images: ${{ steps.discover.outputs.images }}
+    steps:
+      - name: Checkout exact validated commit
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          persist-credentials: false
+      - name: Discover image names, Dockerfiles and contexts
+        id: discover
+        shell: bash
+        run: |
+          set -euo pipefail
+          python - <<'PY' >> "$GITHUB_OUTPUT"
+          import json
+          from pathlib import Path
+
+          excluded = {".git", "node_modules", ".venv", "venv", "__pycache__"}
+          paths = [
+              p for p in sorted(Path(".").rglob("Dockerfile"))
+              if not any(part in excluded for part in p.parts)
+          ]
+          if not paths:
+              raise SystemExit("No Dockerfiles found; refusing to publish an empty image set.")
+
+          has_backend = Path("backend/Dockerfile").is_file()
+          images = []
+          for path in paths:
+              rel = path.as_posix()
+              if rel == "backend/Dockerfile" or (rel == "Dockerfile" and not has_backend):
+                  suffix = ""
+              elif rel == "Dockerfile":
+                  suffix = "-root"
+              else:
+                  suffix = "-" + path.parent.as_posix().replace("/", "-")
+              image = "ghcr.io/" + "${{ github.repository }}".lower() + suffix
+              context = path.parent.as_posix() if path.parts[0] == "risk-authority" else "."
+              images.append({
+                  "name": rel,
+                  "image": image,
+                  "file": rel,
+                  "context": context
+              })
+          print("images=" + json.dumps(images, separators=(",", ":")))
+          for item in images:
+              print(f"Publishing {item['image']} from {item['file']} (context: {item['context']})")
+          PY
+
+  publish:
+    needs: [gate, discover]
+    if: needs.gate.outputs.eligible == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
     permissions:
       contents: read
       packages: write
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ${{ fromJSON(needs.discover.outputs.images) }}
     steps:
-      - name: Checkout the exact CI-tested commit
+      - name: Checkout exact validated commit
         uses: actions/checkout@v4
         with:
           ref: ${{ github.event.workflow_run.head_sha }}
@@ -34,60 +118,48 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - name: Generate immutable tested-commit tag
+      - name: Generate immutable commit tag
         id: metadata
         uses: docker/metadata-action@v5
         with:
-          images: ghcr.io/${{ github.repository }}
+          images: ${{ matrix.image.image }}
           tags: |
             type=raw,value=sha-${{ github.event.workflow_run.head_sha }}
-      - name: Build and publish immutable backend image
+      - name: Build and publish image with provenance and SBOM
         uses: docker/build-push-action@v6
         with:
-          context: .
-          file: backend/Dockerfile
+          context: ${{ matrix.image.context }}
+          file: ${{ matrix.image.file }}
           platforms: linux/amd64
           push: true
           tags: ${{ steps.metadata.outputs.tags }}
           labels: ${{ steps.metadata.outputs.labels }}
           provenance: true
           sbom: true
-
-      - name: Generate immutable frontend tested-commit tag
-        id: frontend_metadata
-        uses: docker/metadata-action@v5
-        with:
-          images: ghcr.io/${{ github.repository }}-frontend
-          tags: |
-            type=raw,value=sha-${{ github.event.workflow_run.head_sha }}
-      - name: Build and publish immutable frontend image
-        uses: docker/build-push-action@v6
-        with:
-          context: .
-          file: frontend/Dockerfile
-          platforms: linux/amd64
-          push: true
-          tags: ${{ steps.frontend_metadata.outputs.tags }}
-          labels: ${{ steps.frontend_metadata.outputs.labels }}
-          provenance: true
-          sbom: true
-      - name: Verify tested commit is still current branch after build
-        id: main_guard
+      - name: Check whether tested commit remains default branch head
+        id: latest_guard
         uses: actions/github-script@v7
         with:
           script: |
             const testedSha = context.payload.workflow_run.head_sha;
-            const { data: branch } = await github.rest.repos.getBranch({ owner: context.repo.owner, repo: context.repo.repo, branch: "master" });
-            const current = branch.commit.sha === testedSha;
-            core.setOutput("is_current", String(current));
-            core.info(`tested=${testedSha} current_head=${branch.commit.sha} promote_latest=${current}`);
-      - name: Promote the validated image to latest
-        if: steps.main_guard.outputs.is_current == 'true'
+            const { data: repo } = await github.rest.repos.get({
+              owner: context.repo.owner,
+              repo: context.repo.repo
+            });
+            const { data: branch } = await github.rest.repos.getBranch({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              branch: repo.default_branch
+            });
+            const promote = branch.commit.sha === testedSha;
+            core.setOutput("promote", String(promote));
+            if (!promote) core.info("A newer default-branch commit exists; immutable SHA image published, latest promotion skipped.");
+
+      - name: Promote latest image
+        if: steps.latest_guard.outputs.promote == 'true'
         env:
-          IMAGE: ghcr.io/${{ github.repository }}
-          FRONTEND_IMAGE: ghcr.io/${{ github.repository }}-frontend
+          IMAGE: ${{ matrix.image.image }}
           TESTED_SHA: ${{ github.event.workflow_run.head_sha }}
         run: |
           set -euo pipefail
           docker buildx imagetools create --tag "$IMAGE:latest" "$IMAGE:sha-$TESTED_SHA"
-          docker buildx imagetools create --tag "$FRONTEND_IMAGE:latest" "$FRONTEND_IMAGE:sha-$TESTED_SHA"
