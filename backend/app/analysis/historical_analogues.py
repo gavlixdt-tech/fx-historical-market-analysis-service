@@ -14,7 +14,6 @@ from typing import Any
 
 from backend.app.analysis.observations import Observation
 
-
 FEATURE_SET_VERSION = "ohlc-candle-anatomy-volume-aware-v2"
 _FEATURE_WEIGHTS = (1.2, 1.5, 1.0, 1.2, 0.8, 0.8, 0.8, 1.0, 1.2, 1.0)
 _VOLUME_FEATURE_WEIGHTS = (1.0, 0.8, 0.8, 1.0)
