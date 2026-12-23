@@ -53,8 +53,6 @@ jobs:
           labels: ${{ steps.metadata.outputs.labels }}
           provenance: true
           sbom: true
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
 
       - name: Generate immutable frontend tested-commit tag
         id: frontend_metadata
@@ -74,8 +72,6 @@ jobs:
           labels: ${{ steps.frontend_metadata.outputs.labels }}
           provenance: true
           sbom: true
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
       - name: Verify tested commit is still current branch after build
         id: main_guard
         uses: actions/github-script@v7
