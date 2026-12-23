@@ -74,6 +74,10 @@ jobs:
       - name: Lint (ruff format --check)
         run: ruff format --check app tests
 
+      - name: Temporary diagnostic - show exact Ruff formatting diff
+        if: failure()
+        run: ruff format --diff app/services/analysis_service.py || true
+
       - name: Type check (mypy)
         run: mypy app
 
