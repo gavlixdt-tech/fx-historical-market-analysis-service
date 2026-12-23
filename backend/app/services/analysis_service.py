@@ -792,9 +792,7 @@ class AnalysisService:
         interval_end = observations[-1].timestamp.isoformat() if observations else None
         market_structure_events = market_structure_result.get("events", [])
         market_structure_event_count = (
-            len(market_structure_events)
-            if isinstance(market_structure_events, list)
-            else 0
+            len(market_structure_events) if isinstance(market_structure_events, list) else 0
         )
         narrative = (
             f"Across the analyzed historical interval ({interval_start} to {interval_end}), "
