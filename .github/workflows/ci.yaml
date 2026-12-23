@@ -262,4 +262,15 @@ jobs:
         working-directory: frontend
         run: |
           npm install --save-dev --save-exact jsdom@31.3.0 --no-audit --no-fund
+          node scripts/check-npm-audit.mjs
           git -C .. diff -- frontend/package.json frontend/package-lock.json
+
+      - name: Upload verified jsdom dependency lock update
+        if: failure()
+        uses: actions/upload-artifact@v6
+        with:
+          name: jsdom-31-lock-update
+          path: |
+            frontend/package.json
+            frontend/package-lock.json
+          if-no-files-found: error
