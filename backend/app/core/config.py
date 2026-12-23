@@ -493,9 +493,7 @@ class Settings(BaseSettings):
                 "ENABLE_LIVE_TRADING must be false - this service is research/simulation only"
             )
         if self.lifecycle_event_tenant_id is not None and (
-            not re.fullmatch(
-                r"[A-Za-z0-9][A-Za-z0-9._:-]{0,127}", self.lifecycle_event_tenant_id
-            )
+            not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._:-]{0,127}", self.lifecycle_event_tenant_id)
             or self.lifecycle_event_tenant_id == "__legacy_unassigned__"
         ):
             raise ValueError("LIFECYCLE_EVENT_TENANT_ID is invalid")
