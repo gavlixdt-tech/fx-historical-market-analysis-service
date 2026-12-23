@@ -1,4 +1,4 @@
-name: Publish backend image to GHCR
+name: Publish backend and frontend images to GHCR
 on:
   workflow_run:
     workflows: ["Container image validation"]
