@@ -1,53 +1,109 @@
 name: Container image validation
+
 on:
   workflow_run:
     workflows: ["CI"]
     types: [completed]
-    branches: [master]
+    branches: [main, master]
+
 permissions:
   contents: read
+
 concurrency:
   group: container-validation-${{ github.repository }}-${{ github.event.workflow_run.head_sha }}
   cancel-in-progress: false
+
 jobs:
-  validate:
-    if: ${{ always() }}
+  gate:
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 5
+    outputs:
+      eligible: ${{ steps.gate.outputs.eligible }}
     steps:
-      - name: Require successful CI push to the default branch
-        env:
-          CI_CONCLUSION: ${{ github.event.workflow_run.conclusion }}
-          CI_EVENT: ${{ github.event.workflow_run.event }}
-          CI_BRANCH: ${{ github.event.workflow_run.head_branch }}
-        run: |
-          set -euo pipefail
-          if [[ "$CI_CONCLUSION" != "success" || "$CI_EVENT" != "push" || "$CI_BRANCH" != "master" ]]; then
-            echo "::error::Container validation requires a successful push CI run on master."
-            exit 1
-          fi
-      - name: Checkout the exact CI-tested commit
+      - name: Require successful CI on the repository default branch
+        id: gate
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const run = context.payload.workflow_run;
+            const { data: repo } = await github.rest.repos.get({
+              owner: context.repo.owner,
+              repo: context.repo.repo
+            });
+            if (run.conclusion !== "success" ||
+                run.event !== "push" ||
+                run.head_branch !== repo.default_branch ||
+                run.head_repository?.full_name !== repo.full_name) {
+              core.setFailed("Image validation requires a successful push CI run from this repository's current default branch.");
+              return;
+            }
+            core.setOutput("eligible", "true");
+            core.info(`Validating exact CI-tested commit ${run.head_sha} on ${repo.default_branch}.`);
+
+  discover:
+    needs: gate
+    if: needs.gate.outputs.eligible == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      images: ${{ steps.discover.outputs.images }}
+    steps:
+      - name: Checkout exact CI-tested commit
         uses: actions/checkout@v4
         with:
           ref: ${{ github.event.workflow_run.head_sha }}
           persist-credentials: false
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
-      - name: Build the production image without publishing
-        uses: docker/build-push-action@v6
-        with:
-          context: .
-          file: backend/Dockerfile
-          platforms: linux/amd64
-          push: false
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+      - name: Discover every production Dockerfile and its build context
+        id: discover
+        shell: bash
+        run: |
+          set -euo pipefail
+          python - <<'PY' >> "$GITHUB_OUTPUT"
+          import json
+          from pathlib import Path
 
-      - name: Build the frontend production image without publishing
+          excluded = {".git", "node_modules", ".venv", "venv", "__pycache__"}
+          dockerfiles = []
+          for path in sorted(Path(".").rglob("Dockerfile")):
+              if any(part in excluded for part in path.parts):
+                  continue
+              rel = path.as_posix()
+              # These service Dockerfiles intentionally use paths relative to their own package.
+              context = path.parent.as_posix() if path.parts[0] == "risk-authority" else "."
+              dockerfiles.append({
+                  "name": rel,
+                  "file": rel,
+                  "context": context,
+              })
+          if not dockerfiles:
+              raise SystemExit("No Dockerfiles found; this repository must not publish an empty image set.")
+          print("images=" + json.dumps(dockerfiles, separators=(",", ":")))
+          print("Discovered Dockerfiles:")
+          for item in dockerfiles:
+              print(f"  {item['file']} (context: {item['context']})")
+          PY
+
+  build:
+    needs: [gate, discover]
+    if: needs.gate.outputs.eligible == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ${{ fromJSON(needs.discover.outputs.images) }}
+    steps:
+      - name: Checkout exact CI-tested commit
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@v3
+      - name: Build production image without publishing
         uses: docker/build-push-action@v6
         with:
-          context: .
-          file: frontend/Dockerfile
+          context: ${{ matrix.image.context }}
+          file: ${{ matrix.image.file }}
           platforms: linux/amd64
           push: false
           cache-from: type=gha
