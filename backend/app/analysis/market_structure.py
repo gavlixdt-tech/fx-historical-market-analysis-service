@@ -56,13 +56,13 @@ def _rolling_mean(values: Sequence[float], window: int) -> list[float | None]:
 def _pivot_high(bars: Sequence[Observation], index: int, left: int, right: int) -> bool:
     value = bars[index].high
     window = [b.high for b in bars[index - left : index + right + 1]]
-    return value == max(window) and window.rindex(value) == left
+    return value == max(window) and not any(candidate == value for candidate in window[left + 1 :])
 
 
 def _pivot_low(bars: Sequence[Observation], index: int, left: int, right: int) -> bool:
     value = bars[index].low
     window = [b.low for b in bars[index - left : index + right + 1]]
-    return value == min(window) and window.rindex(value) == left
+    return value == min(window) and not any(candidate == value for candidate in window[left + 1 :])
 
 
 def analyze_market_structure(
