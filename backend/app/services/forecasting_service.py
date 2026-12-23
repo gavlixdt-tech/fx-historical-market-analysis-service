@@ -210,7 +210,9 @@ class ForecastingService(AnalysisService):
             volatility_window=request.problem.volatility_window,
             max_features=request.problem.max_features,
         )
-        rows = build_point_in_time_features(observations, spec, lookback=request.lookback, instrument=instrument)
+        rows = build_point_in_time_features(
+            observations, spec, lookback=request.lookback, instrument=instrument
+        )
         try:
             labels = generate_labels(observations, spec)
         except ValueError as exc:
@@ -506,7 +508,9 @@ class ForecastingService(AnalysisService):
             max_features=request.problem.max_features,
         )
 
-        rows = build_point_in_time_features(observations, spec, lookback=request.lookback, instrument=instrument)
+        rows = build_point_in_time_features(
+            observations, spec, lookback=request.lookback, instrument=instrument
+        )
         try:
             labels = generate_labels(observations, spec)
         except ValueError as exc:

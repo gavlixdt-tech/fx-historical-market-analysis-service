@@ -3,6 +3,7 @@
 The score ranks historical shape similarity only. It is not a probability,
 forecast, causal explanation, or authorization to trade.
 """
+
 from __future__ import annotations
 
 import hashlib
@@ -87,11 +88,9 @@ def _window_features(
         log_relative_volumes = [math.log1p(value) for value in relative_volumes]
         volume_mean = sum(volumes) / len(volumes)
         volume_cv = (
-            pstdev(volumes) / volume_mean
-            if len(volumes) > 1 and volume_mean > 1e-12
-            else 0.0
+            pstdev(volumes) / volume_mean if len(volumes) > 1 and volume_mean > 1e-12 else 0.0
         )
-        paired_returns = returns[-len(relative_volumes[1:]):] if len(relative_volumes) > 1 else []
+        paired_returns = returns[-len(relative_volumes[1:]) :] if len(relative_volumes) > 1 else []
         paired_log_volume = log_relative_volumes[1:]
         if len(paired_returns) > 1 and len(paired_returns) == len(paired_log_volume):
             mean_return = sum(paired_returns) / len(paired_returns)
@@ -114,14 +113,16 @@ def _window_features(
             for change, activity in zip(returns, relative_volumes[1:], strict=True)
             if activity > 0
         ]
-        features.update({
-            "mean_log_relative_volume": sum(log_relative_volumes) / len(log_relative_volumes),
-            "volume_coefficient_of_variation": volume_cv,
-            "volume_signed_return_correlation": volume_return_correlation,
-            "absolute_return_per_relative_volume": (
-                sum(positive_activity) / len(positive_activity) if positive_activity else 0.0
-            ),
-        })
+        features.update(
+            {
+                "mean_log_relative_volume": sum(log_relative_volumes) / len(log_relative_volumes),
+                "volume_coefficient_of_variation": volume_cv,
+                "volume_signed_return_correlation": volume_return_correlation,
+                "absolute_return_per_relative_volume": (
+                    sum(positive_activity) / len(positive_activity) if positive_activity else 0.0
+                ),
+            }
+        )
     return features
 
 
@@ -218,8 +219,8 @@ def retrieve_historical_analogues(
         "complete_volume_observation_count": sum(bar.volume is not None for bar in bars),
         "interpretation": (
             "Volume features are source/provider-specific participation proxies, not consolidated global FX volume, aggressor delta, or evidence of participant identity."
-            if include_volume_features else
-            "Volume-derived similarity features are withheld because the full history lacks complete, consistently typed, supported volume semantics."
+            if include_volume_features
+            else "Volume-derived similarity features are withheld because the full history lacks complete, consistently typed, supported volume semantics."
         ),
     }
     if len(bars) < context_lookback:
@@ -299,7 +300,10 @@ def retrieve_historical_analogues(
         start = int(candidate["start"])
         end = int(candidate["end"])
         interval = (start, end + max_horizon)
-        if any(interval[0] <= other_end and interval[1] >= other_start for other_start, other_end in occupied):
+        if any(
+            interval[0] <= other_end and interval[1] >= other_start
+            for other_start, other_end in occupied
+        ):
             continue
         occupied.append(interval)
         selected.append(candidate)
@@ -322,17 +326,19 @@ def retrieve_historical_analogues(
             f"{instrument}|{timeframe}|{FEATURE_SET_VERSION}|{volume_semantics}|"
             f"{start_time}|{end_time}"
         )
-        analogues.append({
-            "rank": rank,
-            "analogue_id": hashlib.sha256(analogue_key.encode()).hexdigest(),
-            "window_start": start_time,
-            "window_end": end_time,
-            "outcome_window_end": bars[end + max_horizon].timestamp.astimezone(UTC).isoformat(),
-            "similarity_score": round(float(candidate["similarity_score"]), 8),
-            "robust_distance": round(float(candidate["distance"]), 8),
-            "features": candidate["features"],
-            "outcomes_by_horizon_bars": outcomes,
-        })
+        analogues.append(
+            {
+                "rank": rank,
+                "analogue_id": hashlib.sha256(analogue_key.encode()).hexdigest(),
+                "window_start": start_time,
+                "window_end": end_time,
+                "outcome_window_end": bars[end + max_horizon].timestamp.astimezone(UTC).isoformat(),
+                "similarity_score": round(float(candidate["similarity_score"]), 8),
+                "robust_distance": round(float(candidate["distance"]), 8),
+                "features": candidate["features"],
+                "outcomes_by_horizon_bars": outcomes,
+            }
+        )
 
     comparison: list[dict[str, Any]] = []
     for horizon in outcome_horizons:
@@ -344,24 +350,30 @@ def retrieve_historical_analogues(
         baseline_mean = baseline_summary["mean"]
         analogue_positive = analogue_summary["positive_rate"]
         baseline_positive = baseline_summary["positive_rate"]
-        comparison.append({
-            "horizon_bars": horizon,
-            "analogue_outcomes": analogue_summary,
-            "historical_baseline": baseline_summary,
-            "mean_return_difference_vs_baseline": (
-                analogue_mean - baseline_mean
-                if analogue_mean is not None and baseline_mean is not None else None
-            ),
-            "positive_rate_difference_vs_baseline": (
-                analogue_positive - baseline_positive
-                if analogue_positive is not None and baseline_positive is not None else None
-            ),
-            "baseline_uses_overlapping_windows": True,
-            "interpretation": "descriptive nearest-neighbour sample comparison; not a forecast or statistical significance test",
-        })
+        comparison.append(
+            {
+                "horizon_bars": horizon,
+                "analogue_outcomes": analogue_summary,
+                "historical_baseline": baseline_summary,
+                "mean_return_difference_vs_baseline": (
+                    analogue_mean - baseline_mean
+                    if analogue_mean is not None and baseline_mean is not None
+                    else None
+                ),
+                "positive_rate_difference_vs_baseline": (
+                    analogue_positive - baseline_positive
+                    if analogue_positive is not None and baseline_positive is not None
+                    else None
+                ),
+                "baseline_uses_overlapping_windows": True,
+                "interpretation": "descriptive nearest-neighbour sample comparison; not a forecast or statistical significance test",
+            }
+        )
 
     return {
-        "status": "completed" if len(analogues) >= minimum_analogue_count else "insufficient_analogues",
+        "status": "completed"
+        if len(analogues) >= minimum_analogue_count
+        else "insufficient_analogues",
         "candidate_window_count": len(candidates),
         "analogue_count": len(analogues),
         "query_start_index": query_start,

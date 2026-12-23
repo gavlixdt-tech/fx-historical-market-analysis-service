@@ -1194,7 +1194,6 @@ def test_sqlite_inbox_cutover_preserves_evidence_conflicts_and_quarantine(tmp_pa
             )
 
 
-
 def test_registered_event_bus_schema_identity_and_tenant_binding():
     private_key = Ed25519PrivateKey.generate()
     envelope, trust, source_trust = signed_envelope(private_key)
@@ -1239,6 +1238,7 @@ def test_lifecycle_consumer_issues_tenant_bound_token_and_consumer_group(tmp_pat
     )
     consumer = LifecycleEvidenceConsumer(settings)
     body, signature = consumer._token().split(".")
+
     def decode(value: str) -> bytes:
         return base64.urlsafe_b64decode(value + "=" * (-len(value) % 4))
 
@@ -1250,7 +1250,6 @@ def test_lifecycle_consumer_issues_tenant_bound_token_and_consumer_group(tmp_pat
     assert consumer.consumer_group == (
         "tenant/gfx-test/fx-historical-market-analysis-service/lifecycle-evidence"
     )
-
 
 
 class _LifecycleFakeResponse:
@@ -1308,8 +1307,11 @@ def test_lifecycle_consumer_persists_to_tenant_inbox_before_event_bus_ack(tmp_pa
         before_ack=lambda: None,
     )
     client.before_ack = lambda: (
-        None if consumer.inbox.status()["signature_verified_events"] == 1
-        else (_ for _ in ()).throw(AssertionError("Event Bus ack preceded durable inbox persistence"))
+        None
+        if consumer.inbox.status()["signature_verified_events"] == 1
+        else (_ for _ in ()).throw(
+            AssertionError("Event Bus ack preceded durable inbox persistence")
+        )
     )
     consumer._client = client
 
@@ -1322,7 +1324,5 @@ def test_lifecycle_consumer_persists_to_tenant_inbox_before_event_bus_ack(tmp_pa
         "tenant/gfx-test/fx-historical-market-analysis-service/lifecycle-evidence"
     )
     token_body = client.calls[0][1]["X-Auth-Token"].split(".")[0]
-    token_payload = json.loads(
-        base64.urlsafe_b64decode(token_body + "=" * (-len(token_body) % 4))
-    )
+    token_payload = json.loads(base64.urlsafe_b64decode(token_body + "=" * (-len(token_body) % 4)))
     assert token_payload["tenant_id"] == "gfx-test"

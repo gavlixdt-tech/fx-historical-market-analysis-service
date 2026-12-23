@@ -1,4 +1,5 @@
 """Contracts for source-backed historical analogue retrieval and outcome comparison."""
+
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
@@ -22,7 +23,9 @@ class HistoricalAnalogueRequest(BaseModel):
     start: datetime | None = None
     limit: int = Field(default=5000, ge=100, le=5000)
     context_lookback: int = Field(default=20, ge=10, le=100)
-    outcome_horizons: list[int] = Field(default_factory=lambda: [1, 3, 5, 10, 20], min_length=1, max_length=5)
+    outcome_horizons: list[int] = Field(
+        default_factory=lambda: [1, 3, 5, 10, 20], min_length=1, max_length=5
+    )
     top_k: int = Field(default=25, ge=5, le=50)
     minimum_analogue_count: int = Field(default=10, ge=5, le=50)
 

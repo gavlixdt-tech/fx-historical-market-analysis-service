@@ -1,4 +1,5 @@
 """Orchestrate provider-sourced, attested historical analogue retrieval."""
+
 from __future__ import annotations
 
 import hashlib
@@ -66,9 +67,15 @@ class HistoricalAnalogueService:
             request_id=request_id,
         )
         if data.provider_id != provider.provider_id or data.canonical_instrument != instrument:
-            raise ValidationError("Historical analogue dataset identity does not match the request.")
-        if str(data.timeframe) != str(request.timeframe) or str(data.price_basis) != str(request.price_basis):
-            raise ValidationError("Historical analogue timeframe or price basis does not match the request.")
+            raise ValidationError(
+                "Historical analogue dataset identity does not match the request."
+            )
+        if str(data.timeframe) != str(request.timeframe) or str(data.price_basis) != str(
+            request.price_basis
+        ):
+            raise ValidationError(
+                "Historical analogue timeframe or price basis does not match the request."
+            )
 
         source_quality = validate_historical_payload(
             data,
@@ -123,18 +130,27 @@ class HistoricalAnalogueService:
                 raise ValidationError("Historical analogue dataset contains an incomplete candle.")
             close_time = candle.close_time.astimezone(UTC)
             if close_time > request.end:
-                raise ValidationError("Historical analogue dataset contains data after the requested cutoff.")
-            observations.append(Observation(
-                timestamp=close_time,
-                open=float(candle.open),
-                high=float(candle.high),
-                low=float(candle.low),
-                close=float(candle.close),
-                volume=float(candle.volume) if candle.volume is not None else None,
-                volume_kind=candle.volume_kind,
-            ))
-        if any(observations[index].timestamp >= observations[index + 1].timestamp for index in range(len(observations) - 1)):
-            raise ValidationError("Historical analogue candles must have unique chronological close times.")
+                raise ValidationError(
+                    "Historical analogue dataset contains data after the requested cutoff."
+                )
+            observations.append(
+                Observation(
+                    timestamp=close_time,
+                    open=float(candle.open),
+                    high=float(candle.high),
+                    low=float(candle.low),
+                    close=float(candle.close),
+                    volume=float(candle.volume) if candle.volume is not None else None,
+                    volume_kind=candle.volume_kind,
+                )
+            )
+        if any(
+            observations[index].timestamp >= observations[index + 1].timestamp
+            for index in range(len(observations) - 1)
+        ):
+            raise ValidationError(
+                "Historical analogue candles must have unique chronological close times."
+            )
 
         analysis = retrieve_historical_analogues(
             observations,
@@ -164,7 +180,9 @@ class HistoricalAnalogueService:
             ],
         }
         fingerprint = hashlib.sha256(
-            json.dumps(fingerprint_payload, sort_keys=True, separators=(",", ":"), allow_nan=False).encode()
+            json.dumps(
+                fingerprint_payload, sort_keys=True, separators=(",", ":"), allow_nan=False
+            ).encode()
         ).hexdigest()
         source_provenance = {
             "provider_id": provider.provider_id,
@@ -183,7 +201,9 @@ class HistoricalAnalogueService:
                 "The Service 1 dataset signature is not verified against a configured out-of-band key; this result is descriptive research only."
             )
         if analysis["status"] != "completed":
-            warnings.append("The retrieved history does not contain the minimum number of independent matured analogues.")
+            warnings.append(
+                "The retrieved history does not contain the minimum number of independent matured analogues."
+            )
         if analysis.get("volume_context", {}).get("status") == "WITHHELD":
             warnings.append(
                 "Historical analogue similarity excludes volume features because the complete dataset does not expose supported, consistent volume semantics."

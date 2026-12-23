@@ -2295,7 +2295,8 @@ class LifecycleEvidenceConsumer:
                 "jti": str(uuid.uuid4()),
                 **(
                     {"tenant_id": self.settings.lifecycle_event_tenant_id}
-                    if self.settings.lifecycle_event_tenant_id else {}
+                    if self.settings.lifecycle_event_tenant_id
+                    else {}
                 ),
             },
             separators=(",", ":"),

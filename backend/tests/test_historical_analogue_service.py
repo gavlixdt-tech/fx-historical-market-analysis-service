@@ -27,28 +27,30 @@ def _history(now: datetime, *, with_volume: bool = False) -> UpstreamHistoricalC
         change = 0.0012 * math.sin(index / 3.0) + 0.0004 * math.cos(index / 7.0)
         close = previous * math.exp(change)
         open_time = start + timedelta(minutes=index)
-        candles.append(UpstreamHistoricalCandle(
-            provider_id="twelve-data",
-            instrument="EUR/USD",
-            base_currency="EUR",
-            quote_currency="USD",
-            timeframe="M1",
-            open_time=open_time,
-            close_time=open_time + timedelta(minutes=1),
-            open=str(previous),
-            high=str(max(previous, close) * 1.0005),
-            low=str(min(previous, close) * 0.9995),
-            close=str(close),
-            volume=str(1000 + index) if with_volume else None,
-            price_basis=PriceBasis.VENDOR_DEFINED,
-            volume_kind="broker_tick" if with_volume else None,
-            source="twelve-data",
-            retrieved_at=now,
-            completeness="complete",
-            valid=True,
-            validation_error=None,
-            metadata={},
-        ))
+        candles.append(
+            UpstreamHistoricalCandle(
+                provider_id="twelve-data",
+                instrument="EUR/USD",
+                base_currency="EUR",
+                quote_currency="USD",
+                timeframe="M1",
+                open_time=open_time,
+                close_time=open_time + timedelta(minutes=1),
+                open=str(previous),
+                high=str(max(previous, close) * 1.0005),
+                low=str(min(previous, close) * 0.9995),
+                close=str(close),
+                volume=str(1000 + index) if with_volume else None,
+                price_basis=PriceBasis.VENDOR_DEFINED,
+                volume_kind="broker_tick" if with_volume else None,
+                source="twelve-data",
+                retrieved_at=now,
+                completeness="complete",
+                valid=True,
+                validation_error=None,
+                metadata={},
+            )
+        )
         previous = close
     coverage = UpstreamCoverageReport(
         requested_start=candles[0].open_time,
@@ -88,10 +90,14 @@ def _history(now: datetime, *, with_volume: bool = False) -> UpstreamHistoricalC
     )
 
 
-def test_historical_analogue_service_uses_provider_history_and_requires_attestation(monkeypatch: Any) -> None:
+def test_historical_analogue_service_uses_provider_history_and_requires_attestation(
+    monkeypatch: Any,
+) -> None:
     now = datetime.now(UTC)
     data = _history(now, with_volume=True)
-    provider = SimpleNamespace(provider_id="twelve-data", provider_type=SimpleNamespace(value="real"))
+    provider = SimpleNamespace(
+        provider_id="twelve-data", provider_type=SimpleNamespace(value="real")
+    )
 
     async def fake_provider(*args: Any, **kwargs: Any) -> Any:
         return provider
@@ -108,7 +114,9 @@ def test_historical_analogue_service_uses_provider_history_and_requires_attestat
     class FakeUpstream:
         is_configured = True
 
-        async def fetch_historical_candles(self, *args: Any, **kwargs: Any) -> UpstreamHistoricalCandleData:
+        async def fetch_historical_candles(
+            self, *args: Any, **kwargs: Any
+        ) -> UpstreamHistoricalCandleData:
             assert kwargs["provider_id"] == "twelve-data"
             assert kwargs["price_basis"] == "vendor_defined"
             assert kwargs["limit"] == 5000
