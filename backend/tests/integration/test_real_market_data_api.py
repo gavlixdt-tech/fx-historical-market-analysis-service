@@ -145,6 +145,9 @@ def test_enabled_lifecycle_inbox_status_uses_same_envelope_as_disabled(client) -
                 "replay_fails_closed_on_integrity_error": True,
             }
 
+        async def stop(self):
+            return None
+
     client.app.state.lifecycle_evidence_consumer = FakeLifecycleConsumer()
     response = client.get("/api/v1/forecasting/lifecycle-evidence/status")
 
