@@ -24,6 +24,21 @@ Private research system. Research / simulation mode only.
 
 ---
 
+## Architecture at a glance
+
+This is the canonical Service 2 historical market-analysis API. It is distinct from the macro-event study scaffold in `fx-historical-analysis-service`. Authorized consumers reach Service 2 through the API Gateway contract; Service 2 validates requests and evidence, reads the configured historical data sources/archive, and returns historical analysis and coverage metadata.
+
+```mermaid
+flowchart LR
+  Consumer[Authorized research consumer] --> Gateway[GFX API Gateway]
+  Gateway --> S[Canonical historical market-analysis service]
+  S --> Validate[Identity, instrument and window validation]
+  Validate --> Sources[Market-data and archive dependencies]
+  Sources --> Analysis[Historical analysis and coverage checks]
+  Analysis --> Result[Analysis result and provenance]
+  Result --> Gateway --> Consumer
+```
+
 ## Unified historical research summary
 
 The authenticated `POST /api/v1/analysis/research-summary` response now
@@ -1047,3 +1062,74 @@ Production access remains fail-closed until the Service 64 security/access servi
 
 
 The canonical historical instrument scope is `surveillance-instruments/2`; it includes BTC/USD alongside XAU/USD and the eight USD-major pairs. BTC/USD is retained as a crypto-spot instrument and must use crypto-spot provider provenance rather than being relabelled as fiat FX.
+
+## Environment variable inventory
+
+Active assignments in the checked-in environment templates are listed below. Adjacent comments describe the purpose where available; unannotated names are expanded and source settings define exact defaults and validation. Requiredness depends on deployment mode and enabled integrations.
+
+### `.env.example`
+
+| Variable | Purpose | Requirement |
+|---|---|---|
+| `SERVICE_NAME` | ---- Service identity ---- | Conditional or required based on runtime checks. |
+| `SERVICE_VERSION` | Runtime setting for service version; see source configuration for exact defaults and validation. | Conditional or required based on runtime checks. |
+| `API_VERSION` | Runtime setting for api version; see source configuration for exact defaults and validation. | Conditional or required based on runtime checks. |
+| `ENVIRONMENT` | Runtime setting for environment; see source configuration for exact defaults and validation. | Conditional or required based on runtime checks. |
+| `SERVICE_MODE` | Runtime setting for service mode; see source configuration for exact defaults and validation. | Conditional or required based on runtime checks. |
+| `ENABLE_LIVE_TRADING` | Runtime setting for enable live trading; see source configuration for exact defaults and validation. | Conditional or required based on runtime checks. |
+| `API_HOST` | ---- Runtime ---- | Conditional or required based on runtime checks. |
+| `API_PORT` | Runtime setting for api port; see source configuration for exact defaults and validation. | Conditional or required based on runtime checks. |
+| `LOG_LEVEL` | Runtime setting for log level; see source configuration for exact defaults and validation. | Conditional or required based on runtime checks. |
+| `LOG_FORMAT` | Runtime setting for log format; see source configuration for exact defaults and validation. | Conditional or required based on runtime checks. |
+| `REQUIRE_AUTH` | ---- Inbound security ---- REQUIRE_AUTH must be true in production, and API_KEY must then be set. | Conditional or required based on runtime checks. |
+| `API_KEY` | Runtime setting for api key; see source configuration for exact defaults and validation. | Conditional or required based on runtime checks. |
+| `CORS_ALLOW_ORIGINS` | Runtime setting for cors allow origins; see source configuration for exact defaults and validation. | Conditional or required based on runtime checks. |
+| `CORS_ALLOW_CREDENTIALS` | Runtime setting for cors allow credentials; see source configuration for exact defaults and validation. | Conditional or required based on runtime checks. |
+| `CORS_ALLOW_METHODS` | Runtime setting for cors allow methods; see source configuration for exact defaults and validation. | Conditional or required based on runtime checks. |
+| `CORS_ALLOW_HEADERS` | Runtime setting for cors allow headers; see source configuration for exact defaults and validation. | Conditional or required based on runtime checks. |
+| `TRUSTED_HOSTS` | Runtime setting for trusted hosts; see source configuration for exact defaults and validation. | Conditional or required based on runtime checks. |
+| `DOCS_ENABLED_IN_PRODUCTION` | Runtime setting for docs enabled in production; see source configuration for exact defaults and validation. | Conditional or required based on runtime checks. |
+| `MAX_REQUEST_BODY_BYTES` | Runtime setting for max request body bytes; see source configuration for exact defaults and validation. | Conditional or required based on runtime checks. |
+| `UPSTREAM_MARKET_DATA_BASE_URL` | On Railway, use the Service 1 private-network origin, including its port: http://fx-market-data-service.railway.internal:8000 Production allows HTTP only for *.railway.internal with an explicit port; public production upstreams must use HTTPS. | Conditional or required based on runtime checks. |
+| `UPSTREAM_API_KEY` | Credential presented to Service 1 using X-API-Key. Server-side only. Must match Service 1 MARKET_DATA_CLIENT_API_KEYS_JSON['historical-analysis']. This is a dedicated Service 2 workload identity, not Service 1 API_KEY. Keep it server-side; never expose it to the browser. | Conditional or required based on runtime checks. |
+| `UPSTREAM_FEATURE_ENGINEERING_BASE_URL` | Optional Service 61 feature-engineering integration; configure URL and token together. | Conditional or required based on runtime checks. |
+| `UPSTREAM_HISTORICAL_ATTESTATION_PUBLIC_KEYS_JSON` | Out-of-band Service 1 Ed25519 historical dataset trust bundle. JSON object: {"<Service 1 key_id>":"<base64 raw 32-byte public key>"}. Obtain the public key by running Service 1 scripts/export_historical_attestation_public_key.py in a trusted admin environment; never copy the private signing key. | Conditional or required based on runtime checks. |
+| `UPSTREAM_HISTORICAL_ATTESTATION_REQUIRED` | Production historical replay requires true and a non-empty trusted key bundle. | Conditional or required based on runtime checks. |
+| `UPSTREAM_TIMEOUT_SECONDS` | Runtime setting for upstream timeout seconds; see source configuration for exact defaults and validation. | Conditional or required based on runtime checks. |
+| `UPSTREAM_CONNECT_TIMEOUT_SECONDS` | Runtime setting for upstream connect timeout seconds; see source configuration for exact defaults and validation. | Conditional or required based on runtime checks. |
+| `UPSTREAM_READ_TIMEOUT_SECONDS` | Runtime setting for upstream read timeout seconds; see source configuration for exact defaults and validation. | Conditional or required based on runtime checks. |
+| `UPSTREAM_MAX_RETRIES` | Runtime setting for upstream max retries; see source configuration for exact defaults and validation. | Conditional or required based on runtime checks. |
+| `UPSTREAM_RETRY_MAX_DURATION_SECONDS` | Runtime setting for upstream retry max duration seconds; see source configuration for exact defaults and validation. | Conditional or required based on runtime checks. |
+| `UPSTREAM_MAX_CONCURRENT_REQUESTS` | Runtime setting for upstream max concurrent requests; see source configuration for exact defaults and validation. | Conditional or required based on runtime checks. |
+| `UPSTREAM_MAX_RESPONSE_BYTES` | Runtime setting for upstream max response bytes; see source configuration for exact defaults and validation. | Conditional or required based on runtime checks. |
+| `UPSTREAM_CONNECTIVITY_CHECK_ENABLED` | Runtime setting for upstream connectivity check enabled; see source configuration for exact defaults and validation. | Conditional or required based on runtime checks. |
+| `UPSTREAM_MAX_HISTORY_LIMIT` | Runtime setting for upstream max history limit; see source configuration for exact defaults and validation. | Conditional or required based on runtime checks. |
+| `UPSTREAM_REPLAY_AVAILABILITY_DELAY_SECONDS` | Required for /historical-replay/run-from-market-data. Set a conservative, provider-specific delay; current Service 1 contract has no original publish time. | Conditional or required based on runtime checks. |
+| `GFX_SETTINGS_ENABLED` | ---- GFX Admin Console replay settings ---- Enable only after creating the dedicated Service 2 workload identity in Service 64 and registering it as a required consumer in the Admin Console. When enabled, the integration fails closed: no silent request-parameter fallback. | Conditional or required based on runtime checks. |
+| `GFX_SETTINGS_REQUIRED` | Runtime setting for gfx settings required; see source configuration for exact defaults and validation. | Conditional or required based on runtime checks. |
+| `GFX_SETTINGS_SERVICE_URL` | Admin Console BACKEND origin, not the browser/Vercel frontend URL. Prefer the Railway private-network origin with explicit service port. | Conditional or required based on runtime checks. |
+| `FX_SECURITY_SERVICE_URL` | Service 64 BACKEND origin; same private-network guidance as above. | Conditional or required based on runtime checks. |
+| `GFX_SETTINGS_CLIENT_ID` | Dedicated Service 2 workload identity from Service 64; server-side only. | Conditional or required based on runtime checks. |
+| `GFX_SETTINGS_CLIENT_SECRET` | Secret shown once by Service 64 when the identity is created; server-side only. | Conditional or required based on runtime checks. |
+| `OTEL_ENABLED` | ---- Observability ---- | Conditional or required based on runtime checks. |
+| `OTEL_ENDPOINT` | Runtime setting for otel endpoint; see source configuration for exact defaults and validation. | Conditional or required based on runtime checks. |
+| `METRICS_ENABLED` | Runtime setting for metrics enabled; see source configuration for exact defaults and validation. | Conditional or required based on runtime checks. |
+| `DATABASE_URL` | ---- Shared PostgreSQL persistence ---- Production lifecycle evidence consumption requires this private connection URL. Local SQLite fallback remains available when DATABASE_URL is empty. | Conditional or required based on runtime checks. |
+| `LIFECYCLE_EVENT_BUS_ENABLED` | ---- Service 62 signed lifecycle evidence consumer ---- Disabled until the producer contract and source-attestation gates are accepted. | Conditional or required based on runtime checks. |
+| `LIFECYCLE_EVENT_BUS_URL` | Runtime setting for lifecycle event bus url; see source configuration for exact defaults and validation. | Conditional or required based on runtime checks. |
+| `LIFECYCLE_EVENT_BUS_TOPIC` | Runtime setting for lifecycle event bus topic; see source configuration for exact defaults and validation. | Conditional or required based on runtime checks. |
+| `LIFECYCLE_EVENT_TENANT_ID` | Must match Service 9 LIFECYCLE_EVENT_TENANT_ID and the Service 62 tenant grant. Required when ENVIRONMENT=production and LIFECYCLE_EVENT_BUS_ENABLED=true. | Conditional or required based on runtime checks. |
+| `LIFECYCLE_EVENT_CONSUMER_GROUP` | Non-production fallback only; production derives a tenant-prefixed group. | Conditional or required based on runtime checks. |
+| `LIFECYCLE_EVENT_BUS_CONSUMER_SECRET` | Runtime setting for lifecycle event bus consumer secret; see source configuration for exact defaults and validation. | Conditional or required based on runtime checks. |
+| `LIFECYCLE_EVENT_PUBLIC_KEYS_JSON` | JSON mapping Service 9 key IDs to base64 raw 32-byte Ed25519 public keys. | Conditional or required based on runtime checks. |
+| `LIFECYCLE_EVENT_INBOX_DB_PATH` | SQLite compatibility fallback only; single active replica/process. | Conditional or required based on runtime checks. |
+| `LIFECYCLE_EVENT_POLL_INTERVAL_SECONDS` | Runtime setting for lifecycle event poll interval seconds; see source configuration for exact defaults and validation. | Conditional or required based on runtime checks. |
+| `LIFECYCLE_EVENT_BATCH_SIZE` | Runtime setting for lifecycle event batch size; see source configuration for exact defaults and validation. | Conditional or required based on runtime checks. |
+| `LIFECYCLE_EVENT_CLOCK_SKEW_SECONDS` | Runtime setting for lifecycle event clock skew seconds; see source configuration for exact defaults and validation. | Conditional or required based on runtime checks. |
+
+### `frontend/.env.example`
+
+| Variable | Purpose | Requirement |
+|---|---|---|
+| `VITE_API_BASE_URL` | Public browser-safe API Gateway contract URL; no backend service origin or secret. | Conditional or required based on runtime checks. |
+| `VITE_API_TIMEOUT_MS` | Optional: request timeout in milliseconds for backend calls. | Conditional or required based on runtime checks. |
