@@ -492,14 +492,14 @@ class Settings(BaseSettings):
             raise ValueError(
                 "ENABLE_LIVE_TRADING must be false - this service is research/simulation only"
             )
+        if self.lifecycle_event_tenant_id is not None and (
+            not re.fullmatch(
+                r"[A-Za-z0-9][A-Za-z0-9._:-]{0,127}", self.lifecycle_event_tenant_id
+            )
+            or self.lifecycle_event_tenant_id == "__legacy_unassigned__"
+        ):
+            raise ValueError("LIFECYCLE_EVENT_TENANT_ID is invalid")
         if self.lifecycle_event_bus_enabled:
-            if self.lifecycle_event_tenant_id is not None and (
-                not re.fullmatch(
-                    r"[A-Za-z0-9][A-Za-z0-9._:-]{0,127}", self.lifecycle_event_tenant_id
-                )
-                or self.lifecycle_event_tenant_id == "__legacy_unassigned__"
-            ):
-                raise ValueError("LIFECYCLE_EVENT_TENANT_ID is invalid")
             if self.is_production and not self.lifecycle_event_tenant_id:
                 raise ValueError("production lifecycle consumer requires LIFECYCLE_EVENT_TENANT_ID")
             if not self.lifecycle_event_bus_url or not self.lifecycle_event_bus_consumer_secret:
