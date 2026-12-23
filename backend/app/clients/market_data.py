@@ -94,7 +94,7 @@ class MarketDataClient:
         ):
             if value is not None and (
                 isinstance(value, bool)
-                or not isinstance(value, (int, float))
+                or not isinstance(value, int | float)
                 or not math.isfinite(value)
                 or value <= minimum
             ):
