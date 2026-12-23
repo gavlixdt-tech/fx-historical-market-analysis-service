@@ -790,6 +790,12 @@ class AnalysisService:
         )
         interval_start = observations[0].timestamp.isoformat() if observations else None
         interval_end = observations[-1].timestamp.isoformat() if observations else None
+        market_structure_events = market_structure_result.get("events", [])
+        market_structure_event_count = (
+            len(market_structure_events)
+            if isinstance(market_structure_events, list)
+            else 0
+        )
         narrative = (
             f"Across the analyzed historical interval ({interval_start} to {interval_end}), "
             f"the descriptive regime heuristic most often labelled {dominant_regime} "
@@ -797,7 +803,7 @@ class AnalysisService:
             f"{volatility_state} and the recent-window descriptor was {trend_state}. "
             f"The largest tested historical pattern effect was "
             f"{pattern_id or 'not estimable'} {effect_text}. The causal market-structure "
-            f"extractor identified {len(market_structure_result.get('events', []))} timestamped "
+            f"extractor identified {market_structure_event_count} timestamped "
             "price-structure events in the supplied history. These events describe observable "
             "price behaviour; they do not establish why an external market moved or predict "
             "the next move."
